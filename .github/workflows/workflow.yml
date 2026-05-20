@@ -1,0 +1,46 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_KEY }}
+
+      - name: Add server to known_hosts
+        run: |
+          ssh-keyscan -p ${{ secrets.PORT }} ${{ secrets.HOST }} >> ~/.ssh/known_hosts
+
+      - name: Sync files to server
+        run: |
+          rsync -avz --delete \
+            --exclude "local.env" \
+            --exclude ".env" \
+            -e "ssh -p ${{ secrets.PORT }}" \
+            ./ ${{ secrets.USER }}@${{ secrets.HOST }}:${{ secrets.TARGET_DIR }}
+
+#      - name: Create env file on server
+#        run: |
+#          ssh -p ${{ secrets.PORT }} ${{ secrets.USER }}@${{ secrets.HOST }} \
+#          "cat > ${{ secrets.TARGET_DIR }}/.env <<EOF
+#            POSTGRES_DB=${{ secrets.POSTGRES_DB }}
+#            POSTGRES_USER=${{ secrets.POSTGRES_USER }}
+#            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+#            REDIS_HOST=redis
+#          EOF"
+
+      - name: Restart Docker containers
+        run: |
+          ssh -p ${{ secrets.PORT }} ${{ secrets.USER }}@${{ secrets.HOST }} \
+          "cd ${{ secrets.TARGET_DIR }} && docker compose up -d --build"
